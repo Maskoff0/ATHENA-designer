@@ -1,0 +1,536 @@
+{
+  "info": {
+    "name": "Clothsy Try-On Platform API",
+    "description": "Postman collection for testing the Clothsy Try-On Platform Express backend. Includes garment upload, model consent, try-on creation, and dashboard endpoints.\n\nPrerequisites:\n1. Start the server: `cd backend && node dist/index.js`\n2. First request (Health) auto-creates a default user and sets a session cookie\n3. Copy the `clothsy_session` cookie value to the `sessionCookie` variable\n\nBase URL: http://localhost:3001",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_postman_variable_scope": "variables",
+    "variable": [
+      {
+        "key": "baseUrl",
+        "value": "http://localhost:3001",
+        "type": "string"
+      },
+      {
+        "key": "sessionCookie",
+        "value": "",
+        "type": "string",
+        "description": "Set this to the clothsy_session cookie value from the Health response"
+      },
+      {
+        "key": "garmentId",
+        "value": "",
+        "type": "string",
+        "description": "Populated after creating a garment"
+      },
+      {
+        "key": "modelId",
+        "value": "",
+        "type": "string",
+        "description": "Populated after creating a model"
+      },
+      {
+        "key": "tryonId",
+        "value": "",
+        "type": "string",
+        "description": "Populated after creating a try-on"
+      },
+      {
+        "key": "resultKey",
+        "value": "",
+        "type": "string",
+        "description": "Populated after a successful try-on"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "1. Health Check",
+      "description": "Verifies the server is running. On first call, auto-creates a default user and sets a `clothsy_session` cookie.\n\nCopy the cookie value to the `sessionCookie` variable for subsequent requests.",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/health",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "health"]
+        },
+        "description": "Server health check + session initialization"
+      },
+      "response": []
+    },
+    {
+      "name": "2. Create Garment (Upload)",
+      "description": "Upload a garment image with metadata. Uses multipart/form-data.\n\nThe image is stored locally (original + provider-ready rendition + thumbnail). No Clothsy API call happens at upload time.",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Cookie",
+            "value": "clothsy_session={{sessionCookie}}",
+            "description": "Session cookie from Health check"
+          }
+        ],
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "image",
+              "type": "file",
+              "src": "../assets/denim.jpg"
+            },
+            {
+              "key": "name",
+              "type": "text",
+              "value": "Denim Jacket",
+              "description": "Garment name (max 120 chars)"
+            },
+            {
+              "key": "category",
+              "type": "text",
+              "value": "outerwear",
+              "description": "dress | top | bottom | outerwear | jumpsuit | skirt | knitwear | other"
+            },
+            {
+              "key": "colors",
+              "type": "text",
+              "value": "[\"blue\", \"denim\"]",
+              "description": "JSON array of color strings"
+            },
+            {
+              "key": "tags",
+              "type": "text",
+              "value": "[\"denim\", \"jacket\"]",
+              "description": "JSON array of tag strings"
+            },
+            {
+              "key": "season",
+              "type": "text",
+              "value": "FW27"
+            },
+            {
+              "key": "collection",
+              "type": "text",
+              "value": "Outerwear"
+            },
+            {
+              "key": "imageKind",
+              "type": "text",
+              "value": "flat_lay",
+              "description": "flat_lay | mannequin | worn | sketch | render"
+            },
+            {
+              "key": "status",
+              "type": "text",
+              "value": "draft",
+              "description": "draft | final | archived"
+            }
+          ]
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/garments",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "garments"]
+        },
+        "description": "Create a new garment with image upload"
+      },
+      "response": []
+    },
+    {
+      "name": "3. List Garments",
+      "description": "List all garments for the current user. Supports optional filters.\n\nQuery params: ?category=dress&status=final&search=linen",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Cookie",
+            "value": "clothsy_session={{sessionCookie}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/garments",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "garments"]
+        },
+        "description": "List garments with optional filters"
+      },
+      "response": []
+    },
+    {
+      "name": "4. Get Garment by ID",
+      "description": "Get a single garment by its ID. Ownership is verified against the session user.",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Cookie",
+            "value": "clothsy_session={{sessionCookie}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/garments/{{garmentId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "garments", "{{garmentId}}"]
+        },
+        "description": "Get garment details by ID"
+      },
+      "response": []
+    },
+    {
+      "name": "5. Update Garment",
+      "description": "Update garment metadata. Only provided fields are updated.",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Cookie",
+            "value": "clothsy_session={{sessionCookie}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Updated Linen Wrap Dress\",\n  \"status\": \"final\",\n  \"tags\": [\"linen\", \"summer\", \"wrap\"]\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/garments/{{garmentId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "garments", "{{garmentId}}"]
+        },
+        "description": "Update garment metadata"
+      },
+      "response": []
+    },
+    {
+      "name": "6. Archive Garment (Soft Delete)",
+      "description": "Archives a garment (sets status to 'archived'). Does not delete the image files.",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Cookie",
+            "value": "clothsy_session={{sessionCookie}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/garments/{{garmentId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "garments", "{{garmentId}}"]
+        },
+        "description": "Archive a garment"
+      },
+      "response": []
+    },
+    {
+      "name": "7. Create Model (Upload)",
+      "description": "Upload a model photo. Consent is not set yet — the model will be unusable until consent is confirmed.",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Cookie",
+            "value": "clothsy_session={{sessionCookie}}"
+          }
+        ],
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "image",
+              "type": "file",
+              "src": "../assets/lady-1.jpg"
+            },
+            {
+              "key": "name",
+              "type": "text",
+              "value": "Lady 1"
+            },
+            {
+              "key": "sizeLabel",
+              "type": "text",
+              "value": "M"
+            },
+            {
+              "key": "heightCm",
+              "type": "text",
+              "value": "170"
+            },
+            {
+              "key": "bodyType",
+              "type": "text",
+              "value": "curvy"
+            },
+            {
+              "key": "skinTone",
+              "type": "text",
+              "value": "warm"
+            },
+            {
+              "key": "tags",
+              "type": "text",
+              "value": "[\"warm skin tone\"]"
+            }
+          ]
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/models",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "models"]
+        },
+        "description": "Upload a model photo"
+      },
+      "response": []
+    },
+    {
+      "name": "8. Set Model Consent",
+      "description": "Confirm consent for a model. Required before the model can be used for try-ons.\n\nSets isAdult=true, consentConfirmedAt=now, consentScope, and optional expiry.",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Cookie",
+            "value": "clothsy_session={{sessionCookie}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"isAdult\": true,\n  \"consentConfirmedBy\": \"designer@example.com\",\n  \"consentScope\": \"internal previews + client presentations\",\n  \"consentExpiresAt\": \"2027-12-31T00:00:00.000Z\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/models/{{modelId}}/consent",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "models", "{{modelId}}", "consent"]
+        },
+        "description": "Confirm model consent"
+      },
+      "response": []
+    },
+    {
+      "name": "9. List Models",
+      "description": "List all models. Add `?onlyUsable=true` to see only models with valid consent.",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Cookie",
+            "value": "clothsy_session={{sessionCookie}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/models?onlyUsable=true",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "models"],
+          "query": [
+            {
+              "key": "onlyUsable",
+              "value": "true"
+            }
+          ]
+        },
+        "description": "List models (usable only)"
+      },
+      "response": []
+    },
+    {
+      "name": "10. Create Try-On",
+      "description": "Create a virtual try-on of a garment on a model.\n\nRuns preflight checks (consent, credits) then queues the job. The worker will:\n1. Upload images to Clothsy (if not cached)\n2. Start the try-on with Clothsy API\n3. Poll for results\n4. Store the result locally",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Cookie",
+            "value": "clothsy_session={{sessionCookie}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"garmentId\": \"{{garmentId}}\",\n  \"modelId\": \"{{modelId}}\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/tryons",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "tryons"]
+        },
+        "description": "Create a try-on (queues the job)"
+      },
+      "response": []
+    },
+    {
+      "name": "11. Get Try-On by ID",
+      "description": "Get try-on details including current status (queued, submitting, pending, success, failed, canceled).",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Cookie",
+            "value": "clothsy_session={{sessionCookie}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/tryons/{{tryonId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "tryons", "{{tryonId}}"]
+        },
+        "description": "Get try-on details and status"
+      },
+      "response": []
+    },
+    {
+      "name": "12. List Try-Ons",
+      "description": "List all try-ons for the current user. Supports filters by status, garmentId, modelId.",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Cookie",
+            "value": "clothsy_session={{sessionCookie}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/tryons?status=queued",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "tryons"],
+          "query": [
+            {
+              "key": "status",
+              "value": "queued"
+            }
+          ]
+        },
+        "description": "List try-ons with optional filters"
+      },
+      "response": []
+    },
+    {
+      "name": "13. Dashboard",
+      "description": "Get aggregated dashboard data: credits, stats, recent results, never-tried-on garments, models needing attention.",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Cookie",
+            "value": "clothsy_session={{sessionCookie}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/dashboard",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "dashboard"]
+        },
+        "description": "Dashboard overview"
+      },
+      "response": []
+    },
+    {
+      "name": "14. Cancel Try-On",
+      "description": "Cancel a try-on while it is still queued. Cannot cancel once it is submitting/pending.",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Cookie",
+            "value": "clothsy_session={{sessionCookie}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/tryons/{{tryonId}}/cancel",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "tryons", "{{tryonId}}", "cancel"]
+        },
+        "description": "Cancel a queued try-on"
+      },
+      "response": []
+    },
+    {
+      "name": "15. Retry Try-On",
+      "description": "Retry a failed try-on. Creates a new row with a new idempotency key.\n\nOnly works on try-ons with status 'failed'.",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Cookie",
+            "value": "clothsy_session={{sessionCookie}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/tryons/{{tryonId}}/retry",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "tryons", "{{tryonId}}", "retry"]
+        },
+        "description": "Retry a failed try-on"
+      },
+      "response": []
+    },
+    {
+      "name": "16. Get Try-On Result Image",
+      "description": "Serve a stored image file (garment, model, or try-on result).\n\nRequires a valid signed URL with expiry and HMAC signature. Use the `resultKey` or `thumbKey` from a successful try-on response.\n\nExample path: userId/results/tryonId/result.jpg",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Cookie",
+            "value": "clothsy_session={{sessionCookie}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/files/userId/results/tryonId/result.jpg?expiry=1797846525840&sig=placeholder",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "files", "userId", "results", "tryonId", "result.jpg"],
+          "query": [
+            {
+              "key": "expiry",
+              "value": "1797846525840"
+            },
+            {
+              "key": "sig",
+              "value": "placeholder"
+            }
+          ]
+        },
+        "description": "Serve a stored image file (requires valid signature)"
+      },
+      "response": []
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3001",
+      "type": "string"
+    },
+    {
+      "key": "sessionCookie",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "garmentId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "modelId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "tryonId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "resultKey",
+      "value": ""
+    }
+  ]
+}
