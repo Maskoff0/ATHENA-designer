@@ -194,7 +194,7 @@ SQLite allows one writer at a time and the event bus is in-process. A single Nod
 | Search | **SQLite FTS5** | Built into SQLite; no separate search service. |
 | Images | `sharp` | Resize, thumbnails, format normalization. |
 | Storage | Local disk (dev) / S3-compatible (prod) behind one interface | Swap without touching business logic. |
-| Agent | **Vercel AI SDK** (tool calling, streaming, UI message parts) + any tool-capable LLM | Native support for tool results rendered as UI. |
+| Agent | **OpenRouter** (`/chat/completions`, OpenAI-compatible) + server-side tool loop | The agent loop runs in `src/server/agent/` against the OpenRouter chat completions API; tool results are streamed back to the client via SSE. |
 | Validation | Zod | Tool input schemas and API validation. |
 | Auth | Auth.js (credentials or Google) | Simple, standard. |
 | Client state | TanStack Query + a small SSE hook | Cache plus live updates. |
@@ -759,13 +759,26 @@ export function startWorker() {
 
 ## 9. The AI agent and its tools
 
+### 9.0 Implementation (current)
+
+The agent loop is implemented in `backend/src/server/agent/`:
+
+- `openrouter.ts` — `callOpenRouter` (POST to `${OPEN_ROUTER_BASE_URL}/chat/completions`) and `runAgent` (loops up to `maxSteps`, executing tool calls and feeding results back to the model).
+- `tools.ts` — tool definitions (Zod schemas + JSON schemas for the model) and executors. Implemented tools: `upload_garment`, `upload_model`, `create_tryon`, `search_wardrobe`, `list_models`.
+- `system-prompt.ts` — system prompt.
+- `backend/src/routes/chat.ts` — `POST /api/chat` (multipart: `message`, optional `files[]`), auth + rate limit (10 req/min per IP), stores uploaded files under `tmp/<userId>/`, runs the agent, and streams the resulting SSE events (buffered: all events are emitted after the agent turn completes).
+
+Configuration (see §19): `OPEN_ROUTER_API_KEY` (required), `OPEN_ROUTER_DEFAULT_MODEL` (default `meta-llama/llama-3.1-8b-instruct`), optional `OPEN_ROUTER_BASE_URL` and `MAX_CHAT_STEPS` (default 8).
+
+SSE protocol: each event is a JSON object; types are `text`, `tool_call`, `tool_result`, `tool_error`; the stream ends with `{ "type": "done" }`.
+
 ### 9.1 Responsibilities
 
 The agent is a **creative assistant**, not a back-end. It interprets the designer's intent, finds garments and models, suggests pairings, spends credits sensibly, and presents results. It never sees the provider key, raw URLs, or other users' data.
 
 ### 9.2 Runtime
 
-- `POST /api/chat` is an Express route that uses Vercel AI SDK `streamText` with the tool set below, a step limit (e.g., 8 tool rounds per turn) and streaming back **UI message parts** (text, tool calls, tool results).
+- `POST /api/chat` is an Express route that runs an agent loop against the OpenRouter `/chat/completions` API with the tool set below, a step limit (e.g., 8 tool rounds per turn) and streams back **SSE events** (text, tool calls, tool results) as JSON-encoded `data:` frames.
 - **Identity:** `userId` and `conversationId` come from the session and are captured in each tool's closure. They are **never tool arguments**, so the model can't touch another account.
 - Messages are persisted after each turn (`messages.parts`), including tool results, so reloading a conversation re-renders try-on cards.
 - A cheap model call titles the conversation after the first exchange.
@@ -793,6 +806,8 @@ RULES
 6. If a request is ambiguous (several garments match), show the top matches and ask, using
    few words, rather than spending credits on a guess.
 7. Keep replies short and in the designer's language. Use fashion vocabulary naturally.
+8. When a tool result contains ids (e.g., garment.id, model.id), use those exact id values in
+   later tool calls that require them (e.g., create_tryon's garmentId/modelId).
 
 CONTEXT (injected each turn): current credit balance, count of garments/models,
 the garment or model the designer currently has selected in the UI (if any).
@@ -823,6 +838,8 @@ the garment or model the designer currently has selected in the UI (if any).
 | 10 | `get_credits` | Current balance | No |
 | 11 | `save_to_lookbook` | Add try-ons to a (new or existing) lookbook | No |
 | 12 | `update_garment` | Edit name, tags, category, notes | No |
+
+Implemented tools: `search_wardrobe`, `upload_garment`, `upload_model`, `list_models`, `create_tryon`. The remaining tools (`get_garment`, `get_model`, `match_models_to_garment`, `propose_batch`, `get_tryon`, `list_tryons`, `get_credits`, `save_to_lookbook`, `update_garment`) are specified but not yet implemented.
 
 #### 1. `search_wardrobe`
 
@@ -1200,7 +1217,7 @@ All routes require an authenticated session and are scoped to the user. Request 
 | `PATCH /api/tryons/:id` | Rating, favorite, note |
 | `POST /api/tryons/:id/cancel` / `retry` | Cancel while queued / re-run |
 | `GET /api/credits` | Cached or fresh balance |
-| `POST /api/chat` | Agent turn (streaming) |
+| `POST /api/chat` | Agent turn (multipart: `message` + optional `files[]`); SSE-streamed tool events |
 | `GET/DELETE/PATCH /api/conversations/:id` | Load / delete / rename |
 | `POST /api/pending-actions/:id/approve` / `reject` | Human approval of agent proposals |
 | `GET/POST /api/lookbooks`, `…/:id/items`, `…/:id/export`, `…/:id/share` | Lookbooks |
@@ -1259,16 +1276,10 @@ STORAGE_DRIVER=local                      # local | s3
 STORAGE_LOCAL_DIR=./data/uploads
 # S3_ENDPOINT= S3_BUCKET= S3_ACCESS_KEY= S3_SECRET_KEY=
 FILE_SIGNING_SECRET=change-me             # HMAC for signed file URLs
-AUTH_SECRET=change-me
-LLM_PROVIDER=openrouter                   # OpenRouter as LLM provider
-OPENROUTER_API_KEY=sk-or-...              # server only
-OPENROUTER_BASE_URL=https://openrouter.ai/api/v1  # optional
-LLM_API_KEY=${OPENROUTER_API_KEY}
-LLM_MODEL_AGENT=...                       # strong tool-calling model via OpenRouter
-LLM_MODEL_VISION=...                      # tagging + photo quality via OpenRouter
-LLM_MODEL_SMALL=...                       # titles, short summaries via OpenRouter
-AGENT_MAX_STEPS=8
-AGENT_AUTO_APPROVE_CREDITS=2
+OPEN_ROUTER_API_KEY=sk-or-...            # server only
+OPEN_ROUTER_DEFAULT_MODEL=meta-llama/llama-3.1-8b-instruct
+OPEN_ROUTER_BASE_URL=https://openrouter.ai/api/v1  # optional
+MAX_CHAT_STEPS=8
 LOW_CREDIT_THRESHOLD=5
 ```
 

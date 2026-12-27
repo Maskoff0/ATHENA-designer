@@ -267,6 +267,8 @@ async function pollPending() {
           tryOnId: tryon.id,
           userId: tryon.userId,
           status: "success",
+          resultKey,
+          thumbKey,
         });
         await TryOnService.getCredits({ fresh: true });
         continue;
