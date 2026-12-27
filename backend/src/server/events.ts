@@ -4,7 +4,7 @@ import EventEmitter from "node:events";
 export type PlatformEvent =
   | { type: "tryon.created"; tryOnId: string; userId: string; status: "queued" }
   | { type: "tryon.updated"; tryOnId: string; userId: string; status: string }
-  | { type: "tryon.completed"; tryOnId: string; userId: string; status: "success" | "failed" }
+  | { type: "tryon.completed"; tryOnId: string; userId: string; status: "success" | "failed"; resultKey?: string; thumbKey?: string }
   | { type: "credits.changed"; userId: string; balance: number };
 
 type EventHandler<E extends PlatformEvent> = (event: E) => void;

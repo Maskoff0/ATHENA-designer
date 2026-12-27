@@ -10,12 +10,19 @@ import modelsRouter from "./routes/models";
 import tryonsRouter from "./routes/tryons";
 import dashboardRouter from "./routes/dashboard";
 import filesRouter from "./routes/files";
+import chatRouter from "./routes/chat";
+import eventsRouter from "./routes/events";
 
 dotenv.config();
 
 const PORT = process.env.PORT ?? 3001;
 
 async function bootstrap() {
+  if (!process.env.OPEN_ROUTER_API_KEY) {
+    logger.error("OPEN_ROUTER_API_KEY is not configured");
+    process.exit(1);
+  }
+
   // Initialize SQLite + run migrations
   initDb();
 
@@ -41,6 +48,8 @@ async function bootstrap() {
   app.use("/api/tryons", tryonsRouter);
   app.use("/api/dashboard", dashboardRouter);
   app.use("/api/files", filesRouter);
+  app.use("/api/chat", chatRouter);
+  app.use("/api/events", eventsRouter);
 
   // 404 handler
   app.use((_req, res) => {
